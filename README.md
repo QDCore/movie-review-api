@@ -40,29 +40,68 @@
 
 ```
 com.qdcore.moviereview
-├── member/     회원 · 인증
-├── movie/      영화 (TMDB 연동 · Redis 캐싱)
+├── member/     회원 (엔티티 · 가입 · 조회)
+├── auth/       인증 (로그인 · 토큰 발급)
+├── movie/      영화 (TMDB 연동 · Redis 캐싱 예정)
 ├── review/     리뷰 · 평점
-└── global/     공통 (설정, 예외 처리, 응답 포맷)
+└── global/
+    ├── config/     SecurityConfig, JpaAuditingConfig, PasswordEncoderConfig
+    ├── dto/        PageResponse
+    ├── entity/     BaseTimeEntity
+    ├── exception/  ErrorCode, BusinessException, GlobalExceptionHandler
+    ├── security/   JwtProvider, JwtAuthenticationFilter, MemberPrincipal
+    └── web/        HealthController
 ```
 
 ## API 명세
 
-| 기능 | Method | URL | 인증 |
-|------|--------|-----|------|
-| 회원가입 | POST | `/api/members/signup` | ❌ |
-| 로그인 | POST | `/api/members/login` | ❌ |
-| 영화 검색 | GET | `/api/movies?query=&page=` | ❌ |
-| 영화 상세 | GET | `/api/movies/{id}` | ❌ |
-| 리뷰 작성 | POST | `/api/movies/{movieId}/reviews` | ✅ |
-| 리뷰 목록 | GET | `/api/movies/{movieId}/reviews` | ❌ |
-| 리뷰 수정 | PUT | `/api/reviews/{id}` | ✅ 본인 |
-| 리뷰 삭제 | DELETE | `/api/reviews/{id}` | ✅ 본인 |
+| 기능 | Method | URL | 인증 | 상태 |
+|------|--------|-----|------|------|
+| 회원가입 | POST | `/api/members/signup` | ❌ | ✅ |
+| 회원 조회 | GET | `/api/members/{memberId}` | ❌ | ✅ |
+| 로그인 | POST | `/api/auth/login` | ❌ | ✅ |
+| 내 정보 | GET | `/api/auth/me` | ✅ | ✅ |
+| 리뷰 작성 | POST | `/api/movies/{movieId}/reviews` | ✅ | ✅ |
+| 리뷰 목록 | GET | `/api/movies/{movieId}/reviews` | ❌ | ✅ |
+| 리뷰 수정 | PUT | `/api/reviews/{reviewId}` | ✅ 본인 | ✅ |
+| 리뷰 삭제 | DELETE | `/api/reviews/{reviewId}` | ✅ 본인 | ✅ |
+| 영화 검색 | GET | `/api/movies?query=&page=` | ❌ | 4단계 |
+| 영화 상세 | GET | `/api/movies/{movieId}` | ❌ | 4단계 |
+
+### 응답 규칙
+
+- 인증: `Authorization: Bearer {accessToken}`
+- 페이징: `?page=0&size=10&sort=createdAt,desc` (page 는 0부터)
+- 오류 응답은 전부 동일한 형식
+
+```json
+{
+  "timestamp": "2026-09-19T08:15:23.65",
+  "status": 403,
+  "code": "R003",
+  "message": "본인이 작성한 리뷰만 수정하거나 삭제할 수 있습니다.",
+  "errors": []
+}
+```
+
+| 코드 | 상태 | 의미 |
+|------|------|------|
+| `C001` | 400 | 입력값 검증 실패 (`errors` 에 필드별 사유) |
+| `C002` | 405 | 지원하지 않는 HTTP 메서드 |
+| `M001` | 409 | 이메일 중복 |
+| `M002` | 404 | 회원 없음 |
+| `V001` | 404 | 영화 없음 |
+| `R001` | 404 | 리뷰 없음 |
+| `R002` | 409 | 같은 영화에 리뷰 중복 |
+| `R003` | 403 | 본인 리뷰 아님 |
+| `A001` | 401 | 로그인 실패 |
+| `A002` / `A003` | 401 | 토큰 무효 / 만료 |
+| `A004` | 401 | 인증 필요 |
 
 ## 진행 상황
 
 - [x] 1. 기획 · 설계
 - [x] 2. 프로젝트 생성 (Gradle · 의존성 · 기본 구조)
-- [ ] 3. 회원 / 인증 (JWT) → 리뷰 CRUD
+- [x] 3. 회원 / 인증 (JWT) → 리뷰 CRUD
 - [ ] 4. TMDB 연동 + Redis 캐싱 + 검색 · 페이징
 - [ ] 5. Docker Compose → CI → 배포

@@ -17,6 +17,8 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+    # 테이블 생성이 끝난 뒤에 data.sql 을 실행하도록 순서를 미룬다.
+    defer-datasource-initialization: true
     open-in-view: false
     properties:
       hibernate:

@@ -16,6 +16,14 @@ public enum ErrorCode {
 	DUPLICATE_EMAIL(HttpStatus.CONFLICT, "M001", "이미 사용 중인 이메일입니다."),
 	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "M002", "회원을 찾을 수 없습니다."),
 
+	// 영화
+	MOVIE_NOT_FOUND(HttpStatus.NOT_FOUND, "V001", "영화를 찾을 수 없습니다."),
+
+	// 리뷰
+	REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "R001", "리뷰를 찾을 수 없습니다."),
+	DUPLICATE_REVIEW(HttpStatus.CONFLICT, "R002", "이미 이 영화에 리뷰를 작성했습니다."),
+	REVIEW_ACCESS_DENIED(HttpStatus.FORBIDDEN, "R003", "본인이 작성한 리뷰만 수정하거나 삭제할 수 있습니다."),
+
 	// 인증
 	LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "A001", "이메일 또는 비밀번호가 올바르지 않습니다."),
 	INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "A002", "유효하지 않은 토큰입니다."),
