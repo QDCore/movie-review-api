@@ -30,6 +30,12 @@ spring:
 server:
   port: 8080
 
+jwt:
+  # 운영 환경에서는 반드시 환경변수 JWT_SECRET 으로 덮어쓴다.
+  secret: ${JWT_SECRET:bW92aWUtcmV2aWV3LWxvY2FsLWRldmVsb3BtZW50LXNlY3JldC1rZXktMjU2Yml0}
+  access-token-validity-seconds: 3600      # 1시간
+  refresh-token-validity-seconds: 1209600  # 14일
+
 logging:
   level:
     org.hibernate.SQL: debug
