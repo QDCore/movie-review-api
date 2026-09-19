@@ -1,0 +1,30 @@
+# Docker Compose / 실제 서버용. 접속 정보는 전부 환경변수로 주입한다.
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:moviereview}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+
+  jpa:
+    hibernate:
+      # 운영에서는 create-drop 을 쓰면 재배포 때마다 데이터가 전부 사라진다.
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: false
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 1s
+      timeout: 1s
+
+logging:
+  level:
+    root: info
+    com.qdcore.moviereview: info

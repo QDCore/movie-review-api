@@ -1,42 +1,19 @@
+# 어느 환경에서나 동일한 설정만 둔다.
+# 환경별 설정은 application-{프로파일}.yml 에 있다.
 spring:
   application:
     name: movie-review-api
 
-  # 개발 초기에는 메모리 DB(H2)로 돌린다. 4~5단계에서 MySQL 프로파일을 추가한다.
-  datasource:
-    url: jdbc:h2:mem:moviereview;MODE=MySQL;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
+  profiles:
+    # 프로파일을 지정하지 않으면 개발용(dev)으로 뜬다.
+    default: dev
 
   jpa:
-    hibernate:
-      ddl-auto: create-drop
     open-in-view: false
-    properties:
-      hibernate:
-        format_sql: true
-
-  data:
-    redis:
-      host: localhost
-      port: 6379
-      # 타임아웃을 두지 않으면 Redis 장애 시 명령 하나가 기본 60초까지 스레드를 붙잡는다.
-      # 캐시는 없어도 되는 것이므로 짧게 끊고 원본(DB)으로 넘어간다.
-      connect-timeout: 1s
-      timeout: 1s
-
-server:
-  port: 8080
 
 tmdb:
   base-url: https://api.themoviedb.org/3
-  # 토큰은 절대 코드나 설정 파일에 적지 않는다. 환경변수 TMDB_ACCESS_TOKEN 에서 읽는다.
+  # 토큰은 절대 코드나 설정 파일에 적지 않는다. 환경변수에서 읽는다.
   access-token: ${TMDB_ACCESS_TOKEN}
   language: ko-KR
   image-base-url: https://image.tmdb.org/t/p/w500
@@ -49,7 +26,6 @@ jwt:
   access-token-validity-seconds: 3600      # 1시간
   refresh-token-validity-seconds: 1209600  # 14일
 
-logging:
-  level:
-    org.hibernate.SQL: debug
-    org.hibernate.orm.jdbc.bind: trace
+server:
+  port: 8080
+  shutdown: graceful

@@ -1,5 +1,7 @@
 # 🎬 MovieReview API
 
+[![CI](https://github.com/QDCore/movie-review-api/actions/workflows/ci.yml/badge.svg)](https://github.com/QDCore/movie-review-api/actions/workflows/ci.yml)
+
 영화 리뷰 커뮤니티 백엔드 REST API.
 회원이 TMDB 기반 영화 정보를 검색하고, 영화별로 리뷰·평점을 남긴다.
 
@@ -12,12 +14,12 @@
 | 언어 | Java 21 |
 | 프레임워크 | Spring Boot 3.5.16 |
 | DB 접근 | Spring Data JPA (Hibernate) |
-| DB | MySQL (로컬 개발 초기: H2) |
+| DB | MySQL 8.0 (로컬 개발: H2) |
 | 캐시 | Redis (Lettuce) |
 | 인증 | Spring Security + JWT |
 | 외부 API | TMDB (The Movie Database) |
 | 빌드 | Gradle 8.14.3 |
-| 인프라 | Docker Compose, GitHub Actions |
+| 인프라 | Docker, Docker Compose, GitHub Actions |
 
 ## 실행 방법
 
@@ -36,23 +38,40 @@ setx TMDB_ACCESS_TOKEN "발급받은_토큰"
 환경변수 TMDB_ACCESS_TOKEN 이 설정되지 않았습니다.
 ```
 
-### 사전 준비 — Redis
-
-캐시와 조회수 랭킹에 Redis를 쓴다. Docker로 띄운다.
+### 방법 1 — Docker Compose (앱 + MySQL + Redis 한 번에)
 
 ```bash
-docker run -d --name movie-review-redis -p 6379:6379 redis:7-alpine
+cp .env.example .env
 ```
 
-**Redis 없이도 앱은 동작한다.** 캐시 조회·저장이 실패하면 경고 로그만 남기고 DB에서 직접 가져온다.
+`.env` 에 TMDB 토큰과 비밀번호를 채운 뒤:
 
-### 실행
+```bash
+docker compose up -d --build
+```
+
+MySQL 이 준비될 때까지 기다렸다가 앱이 뜬다(`healthcheck` + `depends_on`).
+
+```bash
+docker compose logs -f app
+docker compose down          # 중지 (DB 데이터는 볼륨에 남는다)
+docker compose down -v       # 볼륨까지 삭제
+```
+
+### 방법 2 — 로컬 개발 (H2 인메모리)
 
 ```bash
 ./gradlew bootRun
 ```
 
-기본 포트는 `8080`, DB는 메모리 H2로 뜬다.
+`dev` 프로파일로 떠서 **MySQL 없이** 동작한다. Redis 도 없으면 캐시만 건너뛰고 정상 동작한다.
+캐시까지 쓰려면:
+
+```bash
+docker run -d --name movie-review-redis -p 6379:6379 redis:7-alpine
+```
+
+기본 포트는 `8080`.
 
 - 상태 확인: http://localhost:8080/api/health
 - H2 콘솔: http://localhost:8080/h2-console (JDBC URL: `jdbc:h2:mem:moviereview`)
@@ -164,6 +183,47 @@ com.qdcore.moviereview
 | `A002` / `A003` | 401 | 토큰 무효 / 만료 |
 | `A004` | 401 | 인증 필요 |
 
+## 실행 환경 (프로파일)
+
+| 프로파일 | DB | Redis | 용도 |
+|----------|-----|-------|------|
+| `dev` (기본) | H2 인메모리 | `localhost:6379` | 내 PC 개발. 아무것도 설치하지 않아도 뜬다 |
+| `prod` | MySQL (환경변수) | 환경변수 | Docker Compose · 실제 서버 |
+
+프로파일은 `SPRING_PROFILES_ACTIVE` 로 지정한다. 지정하지 않으면 `dev` 다.
+
+### 필요한 환경변수 (`prod`)
+
+| 변수 | 설명 | 기본값 |
+|------|------|--------|
+| `TMDB_ACCESS_TOKEN` | TMDB Read Access Token | **필수** |
+| `DB_USERNAME` / `DB_PASSWORD` | MySQL 계정 | **필수** |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` | MySQL 접속 정보 | `localhost` / `3306` / `moviereview` |
+| `REDIS_HOST` / `REDIS_PORT` | Redis 접속 정보 | `localhost` / `6379` |
+| `JWT_SECRET` | JWT 서명 키 (Base64, 32바이트 이상) | 개발용 기본값 있음 |
+
+## 컨테이너 구성
+
+```
+docker-compose.yml
+├── app     멀티 스테이지 빌드 (JDK 로 빌드 → JRE 로 실행)
+│           비 root 사용자로 실행, MaxRAMPercentage 로 컨테이너 메모리 인식
+├── mysql   8.0, utf8mb4, 볼륨으로 데이터 유지, healthcheck
+└── redis   7-alpine, healthcheck
+```
+
+앱은 두 컨테이너가 **healthy 상태가 된 뒤에** 시작한다.
+`depends_on` 만으로는 "컨테이너가 떴다"까지만 보장되고 "접속을 받을 준비가 됐다"는 보장되지 않는다.
+
+## CI
+
+`.github/workflows/ci.yml` — `main` 브랜치 push 와 PR 에서 실행된다.
+
+1. **빌드 및 테스트** — JDK 21, 테스트 100개 + JaCoCo 커버리지, 결과를 PR 화면에 표로 표시
+2. **Docker 이미지 빌드 검증** — 테스트 통과 시에만 실행. 이미지를 만들어 보고 푸시하지는 않는다
+
+외부 비밀값 없이 실행된다. 테스트가 `@MockitoBean` 으로 외부 API 를 대체하기 때문이다.
+
 ## 캐시 설계
 
 | 캐시 | 키 | TTL | 무효화 시점 |
@@ -199,4 +259,8 @@ RDB 로 하면 조회할 때마다 `UPDATE ... SET view_count = view_count + 1` 
 - [x] 3. 회원 / 인증 (JWT) → 리뷰 CRUD
 - [x] 4-1. TMDB 연동 + 검색 · 페이징
 - [x] 4-2. Redis 캐싱 + 인기 영화
-- [ ] 5. Docker Compose → CI → 배포
+- [x] 5-1. 프로파일 분리 + MySQL 설정
+- [x] 5-2. Dockerfile (멀티 스테이지)
+- [x] 5-3. Docker Compose (app + mysql + redis)
+- [x] 5-4. GitHub Actions CI
+- [ ] 5-5. 배포

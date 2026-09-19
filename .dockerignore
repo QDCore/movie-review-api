@@ -1,0 +1,26 @@
+# 이미지 빌드 맥락(context)에 포함하지 않을 것들.
+# 용량을 줄이고, 비밀값이 이미지에 섞여 들어가는 사고를 막는다.
+
+.git
+.gitignore
+.gitattributes
+
+build/
+.gradle/
+
+.idea/
+*.iml
+.vscode/
+
+*.log
+logs/
+
+.env
+.env.*
+**/application-local.yml
+**/application-secret.yml
+
+README.md
+PROJECT_OVERVIEW.md
+Dockerfile
+docker-compose.yml

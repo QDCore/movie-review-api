@@ -1,0 +1,61 @@
+services:
+
+  mysql:
+    image: mysql:8.0
+    container_name: movie-review-mysql
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-moviereview}
+      MYSQL_USER: ${DB_USERNAME:-movie}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-moviepass}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_ROOT_PASSWORD:-rootpass}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: movie-review-redis-compose
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    container_name: movie-review-app
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-moviereview}
+      DB_USERNAME: ${DB_USERNAME:-movie}
+      DB_PASSWORD: ${DB_PASSWORD:-moviepass}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      TMDB_ACCESS_TOKEN: ${TMDB_ACCESS_TOKEN}
+      JWT_SECRET: ${JWT_SECRET:-bW92aWUtcmV2aWV3LWxvY2FsLWRldmVsb3BtZW50LXNlY3JldC1rZXktMjU2Yml0}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
