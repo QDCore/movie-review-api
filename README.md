@@ -215,14 +215,34 @@ docker-compose.yml
 앱은 두 컨테이너가 **healthy 상태가 된 뒤에** 시작한다.
 `depends_on` 만으로는 "컨테이너가 떴다"까지만 보장되고 "접속을 받을 준비가 됐다"는 보장되지 않는다.
 
-## CI
+## CI / CD
 
-`.github/workflows/ci.yml` — `main` 브랜치 push 와 PR 에서 실행된다.
+```
+git push → CI(테스트 + 이미지 빌드 검증) → CD(이미지 업로드 → EC2 교체 → 헬스 체크)
+```
+
+### CI — `.github/workflows/ci.yml`
+
+`main` push 와 PR 에서 실행된다.
 
 1. **빌드 및 테스트** — JDK 21, 테스트 100개 + JaCoCo 커버리지, 결과를 PR 화면에 표로 표시
-2. **Docker 이미지 빌드 검증** — 테스트 통과 시에만 실행. 이미지를 만들어 보고 푸시하지는 않는다
+2. **Docker 이미지 빌드 검증** — 테스트 통과 시에만 실행. 만들어 보기만 하고 푸시하지 않는다
 
 외부 비밀값 없이 실행된다. 테스트가 `@MockitoBean` 으로 외부 API 를 대체하기 때문이다.
+
+### CD — `.github/workflows/cd.yml`
+
+**CI 가 성공으로 끝난 커밋만** 배포된다(`workflow_run` 트리거).
+테스트가 깨진 코드는 배포가 시작조차 되지 않는다.
+
+1. 이미지를 빌드해 **GHCR**(GitHub 컨테이너 레지스트리)에 업로드
+2. EC2 에 SSH 접속 → 새 이미지를 받아 컨테이너 교체
+3. `/api/health` 가 200 을 줄 때까지 확인 (최대 3분)
+
+무거운 Gradle 빌드는 GitHub 러너에서 한다. EC2(RAM 1GB)에서 빌드하면 메모리가 부족해
+배포 도중 서버가 멈춘다.
+
+저장소 변수 `DEPLOY_ENABLED=true` 일 때만 동작한다. 설정 절차는 [docs/DEPLOY.md](docs/DEPLOY.md) 참고.
 
 ## 캐시 설계
 
@@ -263,4 +283,5 @@ RDB 로 하면 조회할 때마다 `UPDATE ... SET view_count = view_count + 1` 
 - [x] 5-2. Dockerfile (멀티 스테이지)
 - [x] 5-3. Docker Compose (app + mysql + redis)
 - [x] 5-4. GitHub Actions CI
-- [ ] 5-5. 배포
+- [x] 5-5. 배포 파이프라인 작성 (CD 워크플로 · EC2 가이드)
+- [ ] 5-6. 실제 EC2 인스턴스에 배포
