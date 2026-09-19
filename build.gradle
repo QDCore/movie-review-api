@@ -1,5 +1,6 @@
 plugins {
 	id 'java'
+	id 'jacoco'
 	id 'org.springframework.boot' version '3.5.16'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -54,4 +55,31 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+jacoco {
+	toolVersion = '0.8.13'
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+
+	reports {
+		html.required = true
+		xml.required = true
+	}
+
+	// 측정할 필요가 없는 클래스는 집계에서 제외한다.
+	classDirectories.setFrom(
+			files(classDirectories.files.collect {
+				fileTree(dir: it, exclude: [
+						'**/MovieReviewApiApplication.class',
+						'**/dto/**',
+						'**/*Request.class',
+						'**/*Response.class',
+						'**/config/**'
+				])
+			})
+	)
 }

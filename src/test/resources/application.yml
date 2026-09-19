@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+  # 테스트는 시드 데이터(data.sql) 없이 깨끗한 DB 에서 시작한다.
+  sql:
+    init:
+      mode: never
+
+jwt:
+  secret: bW92aWUtcmV2aWV3LWxvY2FsLWRldmVsb3BtZW50LXNlY3JldC1rZXktMjU2Yml0
+  access-token-validity-seconds: 3600
+  refresh-token-validity-seconds: 1209600
+
+logging:
+  level:
+    org.hibernate.SQL: info

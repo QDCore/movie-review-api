@@ -36,6 +36,27 @@
 ./gradlew build
 ```
 
+테스트만 실행하고 커버리지 리포트를 만들려면:
+
+```bash
+./gradlew test
+```
+
+리포트는 `build/reports/jacoco/test/html/index.html` 에 생성된다.
+
+### 테스트 구성
+
+| 클래스 | 종류 | 검증 대상 |
+|--------|------|-----------|
+| `JwtProviderTest` | 단위 | 토큰 발급·파싱, 서명 위조·만료·짧은 키 거부 |
+| `MemberServiceTest` | 단위 (Mockito) | 이메일 중복 차단, 비밀번호 암호화 후 저장, 권한 고정 |
+| `ReviewRepositoryTest` | 슬라이스 (`@DataJpaTest`) | Auditing, 복합 유니크 제약, 페이징, `@EntityGraph` fetch join |
+| `AuthApiTest` | 통합 (`MockMvc`) | 회원가입·로그인 전 과정, 계정 열거 방어, 토큰 위조 거부 |
+| `ReviewApiTest` | 통합 (`MockMvc`) | 리뷰 CRUD, 본인 확인(403), 중복(409), 페이징·정렬 |
+| `CommonApiTest` | 통합 (`MockMvc`) | 공통 오류 응답 형식, 400/404/405 처리 |
+
+현재 **58개 테스트 / 라인 커버리지 94%, 분기 커버리지 100%** (DTO·설정 클래스 제외).
+
 ## 패키지 구조
 
 ```
@@ -58,7 +79,7 @@ com.qdcore.moviereview
 | 기능 | Method | URL | 인증 | 상태 |
 |------|--------|-----|------|------|
 | 회원가입 | POST | `/api/members/signup` | ❌ | ✅ |
-| 회원 조회 | GET | `/api/members/{memberId}` | ❌ | ✅ |
+| 회원 조회 | GET | `/api/members/{memberId}` | ✅ | ✅ |
 | 로그인 | POST | `/api/auth/login` | ❌ | ✅ |
 | 내 정보 | GET | `/api/auth/me` | ✅ | ✅ |
 | 리뷰 작성 | POST | `/api/movies/{movieId}/reviews` | ✅ | ✅ |
