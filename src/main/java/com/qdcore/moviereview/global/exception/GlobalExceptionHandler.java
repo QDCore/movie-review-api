@@ -5,9 +5,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -54,6 +56,28 @@ public class GlobalExceptionHandler {
 		return ResponseEntity
 				.status(HttpStatus.BAD_REQUEST)
 				.body(ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE, "요청 본문을 읽을 수 없습니다."));
+	}
+
+	/** 필수 쿼리 파라미터 누락 */
+	@ExceptionHandler(MissingServletRequestParameterException.class)
+	public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException e) {
+		log.warn("Missing request parameter: {}", e.getParameterName());
+
+		return ResponseEntity
+				.status(HttpStatus.BAD_REQUEST)
+				.body(ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE,
+						"필수 요청 파라미터가 없습니다: " + e.getParameterName()));
+	}
+
+	/** 쿼리 파라미터 / 경로 변수의 타입 불일치 (예: page=abc) */
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+		log.warn("Type mismatch: {} = {}", e.getName(), e.getValue());
+
+		return ResponseEntity
+				.status(HttpStatus.BAD_REQUEST)
+				.body(ErrorResponse.of(ErrorCode.INVALID_INPUT_VALUE,
+						"요청 값의 형식이 올바르지 않습니다: " + e.getName()));
 	}
 
 	/** 지원하지 않는 HTTP 메서드 */

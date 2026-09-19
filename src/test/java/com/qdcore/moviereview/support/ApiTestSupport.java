@@ -11,12 +11,14 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qdcore.moviereview.auth.dto.LoginRequest;
 import com.qdcore.moviereview.member.domain.Member;
 import com.qdcore.moviereview.member.repository.MemberRepository;
+import com.qdcore.moviereview.movie.client.TmdbClient;
 import com.qdcore.moviereview.movie.domain.Movie;
 import com.qdcore.moviereview.movie.repository.MovieRepository;
 import com.qdcore.moviereview.review.repository.ReviewRepository;
@@ -48,6 +50,13 @@ public abstract class ApiTestSupport {
 
 	@Autowired
 	protected PasswordEncoder passwordEncoder;
+
+	/**
+	 * 테스트가 실제 TMDB 를 호출하면 네트워크 상태에 따라 결과가 흔들리고 호출 한도도 소모된다.
+	 * 가짜로 바꿔서 외부와 무관하게 만든다.
+	 */
+	@MockitoBean
+	protected TmdbClient tmdbClient;
 
 	@BeforeEach
 	void cleanDatabase() {

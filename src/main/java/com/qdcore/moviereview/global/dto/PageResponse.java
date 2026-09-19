@@ -20,6 +20,20 @@ public record PageResponse<T>(
 		boolean last
 ) {
 
+	/** 외부 API 응답처럼 Spring Page 가 아닌 것을 직접 조립할 때 쓴다. */
+	public static <T> PageResponse<T> of(List<T> content, int page, int size,
+			long totalElements, int totalPages) {
+		return new PageResponse<>(
+				content,
+				page,
+				size,
+				totalElements,
+				totalPages,
+				page == 0,
+				totalPages == 0 || page >= totalPages - 1
+		);
+	}
+
 	public static <E, T> PageResponse<T> of(Page<E> page, Function<E, T> mapper) {
 		return new PageResponse<>(
 				page.getContent().stream().map(mapper).toList(),

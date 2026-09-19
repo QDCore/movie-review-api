@@ -31,25 +31,25 @@ public class ReviewController {
 
 	private final ReviewService reviewService;
 
-	@PostMapping("/api/movies/{movieId}/reviews")
+	@PostMapping("/api/movies/{tmdbId}/reviews")
 	public ResponseEntity<ReviewResponse> create(
-			@PathVariable Long movieId,
+			@PathVariable long tmdbId,
 			@AuthenticationPrincipal MemberPrincipal principal,
 			@Valid @RequestBody ReviewCreateRequest request
 	) {
-		ReviewResponse response = reviewService.create(movieId, principal.memberId(), request);
+		ReviewResponse response = reviewService.create(tmdbId, principal.memberId(), request);
 
 		return ResponseEntity
 				.created(URI.create("/api/reviews/" + response.id()))
 				.body(response);
 	}
 
-	@GetMapping("/api/movies/{movieId}/reviews")
+	@GetMapping("/api/movies/{tmdbId}/reviews")
 	public ResponseEntity<PageResponse<ReviewResponse>> findByMovie(
-			@PathVariable Long movieId,
+			@PathVariable long tmdbId,
 			@PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		return ResponseEntity.ok(reviewService.findByMovie(movieId, pageable));
+		return ResponseEntity.ok(reviewService.findByMovie(tmdbId, pageable));
 	}
 
 	@PutMapping("/api/reviews/{reviewId}")

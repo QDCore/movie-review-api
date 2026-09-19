@@ -18,6 +18,8 @@ public enum ErrorCode {
 
 	// 영화
 	MOVIE_NOT_FOUND(HttpStatus.NOT_FOUND, "V001", "영화를 찾을 수 없습니다."),
+	TMDB_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "V002", "영화 정보 서비스에 일시적으로 연결할 수 없습니다."),
+	TMDB_REQUEST_FAILED(HttpStatus.BAD_GATEWAY, "V003", "영화 정보를 가져오는 데 실패했습니다."),
 
 	// 리뷰
 	REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "R001", "리뷰를 찾을 수 없습니다."),

@@ -6,7 +6,7 @@ import com.qdcore.moviereview.review.domain.Review;
 
 public record ReviewResponse(
 		Long id,
-		Long movieId,
+		Long tmdbId,
 		Long memberId,
 		String nickname,
 		int rating,
@@ -18,7 +18,7 @@ public record ReviewResponse(
 	public static ReviewResponse from(Review review) {
 		return new ReviewResponse(
 				review.getId(),
-				review.getMovie().getId(),
+				review.getMovie().getTmdbId(),
 				review.getMember().getId(),
 				review.getMember().getNickname(),
 				review.getRating(),

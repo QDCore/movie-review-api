@@ -52,7 +52,7 @@ class ReviewApiTest extends ApiTestSupport {
 	@Test
 	@DisplayName("로그인한 회원은 리뷰를 작성할 수 있다")
 	void createReview() throws Exception {
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(json(createRequest())))
@@ -60,7 +60,7 @@ class ReviewApiTest extends ApiTestSupport {
 				.andExpect(jsonPath("$.rating").value(9))
 				.andExpect(jsonPath("$.content").value("인생 영화입니다."))
 				.andExpect(jsonPath("$.nickname").value("리뷰작성자"))
-				.andExpect(jsonPath("$.movieId").value(movie.getId()));
+				.andExpect(jsonPath("$.tmdbId").value(movie.getTmdbId()));
 
 		assertThat(reviewRepository.count()).isEqualTo(1);
 	}
@@ -68,7 +68,7 @@ class ReviewApiTest extends ApiTestSupport {
 	@Test
 	@DisplayName("토큰 없이 리뷰를 작성하면 401 을 반환한다")
 	void createReviewWithoutToken() throws Exception {
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(json(createRequest())))
 				.andExpect(status().isUnauthorized())
@@ -82,7 +82,7 @@ class ReviewApiTest extends ApiTestSupport {
 	void createDuplicateReview() throws Exception {
 		persistReview(owner, 9, "첫 리뷰");
 
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(json(createRequest())))
@@ -95,7 +95,7 @@ class ReviewApiTest extends ApiTestSupport {
 	void differentMembersCanReviewSameMovie() throws Exception {
 		persistReview(owner, 9, "작성자 리뷰");
 
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.header(HttpHeaders.AUTHORIZATION, bearer(strangerToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(json(new ReviewCreateRequest(7, "다른 회원 리뷰"))))
@@ -105,9 +105,9 @@ class ReviewApiTest extends ApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("존재하지 않는 영화에 리뷰를 쓰면 404 V001 을 반환한다")
+	@DisplayName("TMDB 에도 없는 영화에 리뷰를 쓰면 404 V001 을 반환한다")
 	void createReviewOnMissingMovie() throws Exception {
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", 999999L)
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", 999999L)
 						.header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(json(createRequest())))
@@ -118,7 +118,7 @@ class ReviewApiTest extends ApiTestSupport {
 	@Test
 	@DisplayName("평점이 10 을 넘으면 400 을 반환한다")
 	void createReviewWithRatingOutOfRange() throws Exception {
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(json(new ReviewCreateRequest(11, "너무 높은 평점"))))
@@ -133,7 +133,7 @@ class ReviewApiTest extends ApiTestSupport {
 		String bodyWithoutRating = json(new ReviewUpdateRequest(null, "평점 없는 리뷰"))
 				.replaceFirst("\"rating\":null,", "");
 
-		mockMvc.perform(post("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(post("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(bodyWithoutRating))
@@ -150,7 +150,7 @@ class ReviewApiTest extends ApiTestSupport {
 		persistReview(owner, 9, "작성자 리뷰");
 		persistReview(stranger, 7, "다른 회원 리뷰");
 
-		mockMvc.perform(get("/api/movies/{movieId}/reviews", movie.getId()))
+		mockMvc.perform(get("/api/movies/{tmdbId}/reviews", movie.getTmdbId()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.content.length()").value(2))
 				.andExpect(jsonPath("$.totalElements").value(2))
@@ -165,7 +165,7 @@ class ReviewApiTest extends ApiTestSupport {
 		persistReview(owner, 9, "작성자 리뷰");
 		persistReview(stranger, 7, "다른 회원 리뷰");
 
-		mockMvc.perform(get("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(get("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.param("page", "0")
 						.param("size", "1"))
 				.andExpect(status().isOk())
@@ -180,7 +180,7 @@ class ReviewApiTest extends ApiTestSupport {
 		persistReview(owner, 6, "낮은 평점");
 		persistReview(stranger, 10, "높은 평점");
 
-		mockMvc.perform(get("/api/movies/{movieId}/reviews", movie.getId())
+		mockMvc.perform(get("/api/movies/{tmdbId}/reviews", movie.getTmdbId())
 						.param("sort", "rating,desc"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.content[0].rating").value(10))
@@ -188,11 +188,12 @@ class ReviewApiTest extends ApiTestSupport {
 	}
 
 	@Test
-	@DisplayName("존재하지 않는 영화의 리뷰 목록은 404 를 반환한다")
-	void listReviewsOfMissingMovie() throws Exception {
-		mockMvc.perform(get("/api/movies/{movieId}/reviews", 999999L))
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("V001"));
+	@DisplayName("우리 DB 에 없는 영화의 리뷰 목록은 빈 페이지를 반환한다")
+	void listReviewsOfUnknownMovie() throws Exception {
+		mockMvc.perform(get("/api/movies/{tmdbId}/reviews", 999999L))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content").isEmpty())
+				.andExpect(jsonPath("$.totalElements").value(0));
 	}
 
 	// --- 수정 ---

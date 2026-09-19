@@ -1,5 +1,7 @@
 package com.qdcore.moviereview.review.service;
 
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,7 @@ import com.qdcore.moviereview.member.domain.Member;
 import com.qdcore.moviereview.member.repository.MemberRepository;
 import com.qdcore.moviereview.movie.domain.Movie;
 import com.qdcore.moviereview.movie.repository.MovieRepository;
+import com.qdcore.moviereview.movie.service.MovieService;
 import com.qdcore.moviereview.review.domain.Review;
 import com.qdcore.moviereview.review.dto.ReviewCreateRequest;
 import com.qdcore.moviereview.review.dto.ReviewResponse;
@@ -28,13 +31,14 @@ public class ReviewService {
 	private final ReviewRepository reviewRepository;
 	private final MovieRepository movieRepository;
 	private final MemberRepository memberRepository;
+	private final MovieService movieService;
 
+	/** tmdbId 로 리뷰를 작성한다. 우리 DB 에 없는 영화면 TMDB 에서 받아와 저장한 뒤 진행한다. */
 	@Transactional
-	public ReviewResponse create(Long movieId, Long memberId, ReviewCreateRequest request) {
-		Movie movie = movieRepository.findById(movieId)
-				.orElseThrow(() -> new BusinessException(ErrorCode.MOVIE_NOT_FOUND));
+	public ReviewResponse create(long tmdbId, Long memberId, ReviewCreateRequest request) {
+		Movie movie = movieService.getOrFetch(tmdbId);
 
-		if (reviewRepository.existsByMovieIdAndMemberId(movieId, memberId)) {
+		if (reviewRepository.existsByMovieIdAndMemberId(movie.getId(), memberId)) {
 			throw new BusinessException(ErrorCode.DUPLICATE_REVIEW);
 		}
 
@@ -46,14 +50,19 @@ public class ReviewService {
 		return ReviewResponse.from(reviewRepository.save(review));
 	}
 
-	public PageResponse<ReviewResponse> findByMovie(Long movieId, Pageable pageable) {
-		if (!movieRepository.existsById(movieId)) {
-			throw new BusinessException(ErrorCode.MOVIE_NOT_FOUND);
-		}
-
-		Page<Review> reviews = reviewRepository.findByMovieId(movieId, pageable);
-
-		return PageResponse.of(reviews, ReviewResponse::from);
+	/**
+	 * 영화별 리뷰 목록.
+	 * 우리 DB 에 영화 레코드가 없다는 것은 리뷰가 한 건도 없다는 뜻이므로 빈 페이지를 돌려준다.
+	 * (조회 요청 때문에 영화를 저장하거나 TMDB 를 호출하지 않는다.)
+	 */
+	public PageResponse<ReviewResponse> findByMovie(long tmdbId, Pageable pageable) {
+		return movieRepository.findByTmdbId(tmdbId)
+				.map(movie -> {
+					Page<Review> reviews = reviewRepository.findByMovieId(movie.getId(), pageable);
+					return PageResponse.of(reviews, ReviewResponse::from);
+				})
+				.orElseGet(() -> PageResponse.of(
+						List.of(), pageable.getPageNumber(), pageable.getPageSize(), 0, 0));
 	}
 
 	@Transactional

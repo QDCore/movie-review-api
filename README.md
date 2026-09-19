@@ -21,6 +21,23 @@
 
 ## 실행 방법
 
+### 사전 준비 — TMDB 액세스 토큰
+
+영화 정보는 [TMDB](https://www.themoviedb.org) API 에서 가져온다.
+Settings → API 에서 **API Read Access Token** 을 발급받아 환경변수로 등록한다.
+
+```bash
+setx TMDB_ACCESS_TOKEN "발급받은_토큰"
+```
+
+토큰은 코드나 설정 파일에 적지 않는다. 등록되지 않으면 앱이 시작되지 않고 아래 메시지를 띄운다.
+
+```
+환경변수 TMDB_ACCESS_TOKEN 이 설정되지 않았습니다.
+```
+
+### 실행
+
 ```bash
 ./gradlew bootRun
 ```
@@ -54,8 +71,14 @@
 | `AuthApiTest` | 통합 (`MockMvc`) | 회원가입·로그인 전 과정, 계정 열거 방어, 토큰 위조 거부 |
 | `ReviewApiTest` | 통합 (`MockMvc`) | 리뷰 CRUD, 본인 확인(403), 중복(409), 페이징·정렬 |
 | `CommonApiTest` | 통합 (`MockMvc`) | 공통 오류 응답 형식, 400/404/405 처리 |
+| `TmdbClientTest` | 단위 (`MockRestServiceServer`) | 요청 URL 조립, 스네이크→카멜 매핑, 외부 오류의 ErrorCode 번역 |
+| `MovieApiTest` | 통합 (`MockMvc` + mock 클라이언트) | 검색·상세, 결측값 처리, get-or-create, 파라미터 검증 |
 
-현재 **58개 테스트 / 라인 커버리지 94%, 분기 커버리지 100%** (DTO·설정 클래스 제외).
+현재 **81개 테스트 / 라인 커버리지 93%, 분기 커버리지 94%** (DTO·설정 클래스 제외).
+
+> 통합 테스트는 `@MockitoBean` 으로 `TmdbClient` 를 가짜로 바꿔 **실제 TMDB 를 호출하지 않는다.**
+> 네트워크 상태에 따라 테스트가 흔들리지 않고, API 호출 한도도 소모하지 않는다.
+> 대신 `TmdbClientTest` 가 `MockRestServiceServer` 로 통신 계층 자체를 검증한다.
 
 ## 패키지 구조
 
@@ -63,7 +86,10 @@
 com.qdcore.moviereview
 ├── member/     회원 (엔티티 · 가입 · 조회)
 ├── auth/       인증 (로그인 · 토큰 발급)
-├── movie/      영화 (TMDB 연동 · Redis 캐싱 예정)
+├── movie/      영화
+│   ├── client/     TmdbClient (외부 API 통신 전담)
+│   ├── config/     TmdbProperties, RestClient 설정
+│   └── ...         domain · repository · service · controller
 ├── review/     리뷰 · 평점
 └── global/
     ├── config/     SecurityConfig, JpaAuditingConfig, PasswordEncoderConfig
@@ -82,12 +108,16 @@ com.qdcore.moviereview
 | 회원 조회 | GET | `/api/members/{memberId}` | ✅ | ✅ |
 | 로그인 | POST | `/api/auth/login` | ❌ | ✅ |
 | 내 정보 | GET | `/api/auth/me` | ✅ | ✅ |
-| 리뷰 작성 | POST | `/api/movies/{movieId}/reviews` | ✅ | ✅ |
-| 리뷰 목록 | GET | `/api/movies/{movieId}/reviews` | ❌ | ✅ |
+| 영화 검색 | GET | `/api/movies?query=&page=` | ❌ | ✅ |
+| 영화 상세 | GET | `/api/movies/{tmdbId}` | ❌ | ✅ |
+| 리뷰 작성 | POST | `/api/movies/{tmdbId}/reviews` | ✅ | ✅ |
+| 리뷰 목록 | GET | `/api/movies/{tmdbId}/reviews` | ❌ | ✅ |
 | 리뷰 수정 | PUT | `/api/reviews/{reviewId}` | ✅ 본인 | ✅ |
 | 리뷰 삭제 | DELETE | `/api/reviews/{reviewId}` | ✅ 본인 | ✅ |
-| 영화 검색 | GET | `/api/movies?query=&page=` | ❌ | 4단계 |
-| 영화 상세 | GET | `/api/movies/{movieId}` | ❌ | 4단계 |
+
+> 영화 식별자는 **TMDB 의 id(`tmdbId`)** 로 통일했다. 검색 결과의 id 를 그대로 상세 조회·리뷰 작성에 쓸 수 있고,
+> 우리 DB 의 내부 PK 는 외부에 노출하지 않는다.
+> 상세 조회나 리뷰 작성 시 우리 DB 에 없는 영화라면 TMDB 에서 받아와 자동으로 저장한다.
 
 ### 응답 규칙
 
@@ -111,7 +141,9 @@ com.qdcore.moviereview
 | `C002` | 405 | 지원하지 않는 HTTP 메서드 |
 | `M001` | 409 | 이메일 중복 |
 | `M002` | 404 | 회원 없음 |
-| `V001` | 404 | 영화 없음 |
+| `V001` | 404 | 영화 없음 (TMDB 에도 없음) |
+| `V002` | 503 | TMDB 연결 실패 / 타임아웃 |
+| `V003` | 502 | TMDB 응답 오류 |
 | `R001` | 404 | 리뷰 없음 |
 | `R002` | 409 | 같은 영화에 리뷰 중복 |
 | `R003` | 403 | 본인 리뷰 아님 |
@@ -124,5 +156,6 @@ com.qdcore.moviereview
 - [x] 1. 기획 · 설계
 - [x] 2. 프로젝트 생성 (Gradle · 의존성 · 기본 구조)
 - [x] 3. 회원 / 인증 (JWT) → 리뷰 CRUD
-- [ ] 4. TMDB 연동 + Redis 캐싱 + 검색 · 페이징
+- [x] 4-1. TMDB 연동 + 검색 · 페이징
+- [ ] 4-2. Redis 캐싱 + 인기 영화
 - [ ] 5. Docker Compose → CI → 배포

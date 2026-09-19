@@ -17,8 +17,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
-    # 테이블 생성이 끝난 뒤에 data.sql 을 실행하도록 순서를 미룬다.
-    defer-datasource-initialization: true
     open-in-view: false
     properties:
       hibernate:
@@ -31,6 +29,15 @@ spring:
 
 server:
   port: 8080
+
+tmdb:
+  base-url: https://api.themoviedb.org/3
+  # 토큰은 절대 코드나 설정 파일에 적지 않는다. 환경변수 TMDB_ACCESS_TOKEN 에서 읽는다.
+  access-token: ${TMDB_ACCESS_TOKEN}
+  language: ko-KR
+  image-base-url: https://image.tmdb.org/t/p/w500
+  connect-timeout: 3s
+  read-timeout: 5s
 
 jwt:
   # 운영 환경에서는 반드시 환경변수 JWT_SECRET 으로 덮어쓴다.
