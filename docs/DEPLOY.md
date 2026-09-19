@@ -18,7 +18,7 @@ AWS 콘솔 → EC2 → **인스턴스 시작**
 | 항목 | 값 | 이유 |
 |------|-----|------|
 | 이름 | `movie-review-api` | |
-| AMI | **Ubuntu Server 24.04 LTS (64비트 x86)** | 자료가 가장 많다. ARM(t4g)은 이미지 아키텍처가 달라 추가 설정이 필요하다 |
+| AMI | **Ubuntu Server LTS (64비트 x86)** — Quick Start 기본 LTS 사용 | ⚠️ **`64비트(Arm)` 을 고르면 안 된다.** 빌드한 이미지가 x86 이라 실행되지 않는다 |
 | 인스턴스 유형 | **t3.micro** | 2 vCPU / 1GB RAM |
 | 키 페어 | 새로 생성 → **`.pem` 파일 다운로드** | **이 파일은 다시 받을 수 없다.** 잃어버리면 접속 불가 |
 | 스토리지 | **8GB gp3** | Docker 이미지가 쌓이므로 그 이하는 위험 |
@@ -81,6 +81,9 @@ free -h
 `Swap` 행에 `2.0Gi` 가 보이면 된다. `/etc/fstab` 에 추가했으므로 재부팅해도 유지된다.
 
 ### Docker 설치
+
+아래 명령은 `$VERSION_CODENAME` 으로 OS 코드명을 자동 인식하므로 Ubuntu LTS 버전과 무관하게 동작한다.
+(Docker 공식 저장소가 해당 코드명을 제공하는지는 https://download.docker.com/linux/ubuntu/dists/ 에서 확인할 수 있다.)
 
 ```bash
 sudo apt-get update
