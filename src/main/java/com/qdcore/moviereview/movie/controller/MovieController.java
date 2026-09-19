@@ -1,5 +1,7 @@
 package com.qdcore.moviereview.movie.controller;
 
+import java.util.List;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -10,6 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.qdcore.moviereview.global.dto.PageResponse;
 import com.qdcore.moviereview.movie.dto.MovieDetailResponse;
 import com.qdcore.moviereview.movie.dto.MovieSummaryResponse;
+import com.qdcore.moviereview.movie.dto.PopularMovieResponse;
+import com.qdcore.moviereview.movie.service.MoviePopularityService;
 import com.qdcore.moviereview.movie.service.MovieService;
 
 import jakarta.validation.constraints.Max;
@@ -24,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 public class MovieController {
 
 	private final MovieService movieService;
+	private final MoviePopularityService moviePopularityService;
 
 	@GetMapping
 	public ResponseEntity<PageResponse<MovieSummaryResponse>> search(
@@ -37,8 +42,23 @@ public class MovieController {
 		return ResponseEntity.ok(movieService.search(query, page));
 	}
 
+	@GetMapping("/popular")
+	public ResponseEntity<List<PopularMovieResponse>> findPopular(
+			@RequestParam(defaultValue = "10")
+			@Min(value = 1, message = "limit 은 1 이상이어야 합니다.")
+			@Max(value = 50, message = "limit 은 50 이하여야 합니다.") int limit
+	) {
+		return ResponseEntity.ok(movieService.findPopular(limit));
+	}
+
 	@GetMapping("/{tmdbId}")
 	public ResponseEntity<MovieDetailResponse> findOne(@PathVariable long tmdbId) {
-		return ResponseEntity.ok(movieService.findDetail(tmdbId));
+		MovieDetailResponse response = movieService.findDetail(tmdbId);
+
+		// 조회가 성공한 뒤에 집계한다.
+		// @Cacheable 이 붙은 findDetail 안에 넣으면 캐시가 적중했을 때 집계가 누락된다.
+		moviePopularityService.increaseViewCount(tmdbId);
+
+		return ResponseEntity.ok(response);
 	}
 }

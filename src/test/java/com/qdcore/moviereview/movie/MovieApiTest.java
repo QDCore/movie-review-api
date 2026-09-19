@@ -20,6 +20,7 @@ import com.qdcore.moviereview.movie.client.dto.TmdbMovieDetail;
 import com.qdcore.moviereview.movie.client.dto.TmdbMovieSummary;
 import com.qdcore.moviereview.movie.client.dto.TmdbSearchResponse;
 import com.qdcore.moviereview.movie.domain.Movie;
+import com.qdcore.moviereview.movie.service.MoviePopularityService;
 import com.qdcore.moviereview.support.ApiTestSupport;
 
 @DisplayName("영화 검색 / 상세 API 통합 테스트")
@@ -199,6 +200,89 @@ class MovieApiTest extends ApiTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.reviewCount").value(2))
 				.andExpect(jsonPath("$.averageRating").value(8.0));
+	}
+
+	// --- 인기 영화 ---
+
+	@Test
+	@DisplayName("조회수 순위를 영화 정보와 합쳐 순위대로 반환한다")
+	void popularMoviesAreRankedByViewCount() throws Exception {
+		saveMovie(INCEPTION, "인셉션");
+		saveMovie(603L, "매트릭스");
+
+		given(moviePopularityService.findTop(10)).willReturn(List.of(
+				new MoviePopularityService.PopularEntry(603L, 120),
+				new MoviePopularityService.PopularEntry(INCEPTION, 45)));
+
+		mockMvc.perform(get("/api/movies/popular"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].rank").value(1))
+				.andExpect(jsonPath("$[0].title").value("매트릭스"))
+				.andExpect(jsonPath("$[0].viewCount").value(120))
+				.andExpect(jsonPath("$[1].rank").value(2))
+				.andExpect(jsonPath("$[1].title").value("인셉션"))
+				.andExpect(jsonPath("$[1].viewCount").value(45));
+	}
+
+	@Test
+	@DisplayName("집계 데이터가 없으면 빈 배열을 반환한다")
+	void popularMoviesEmptyWhenNoData() throws Exception {
+		given(moviePopularityService.findTop(10)).willReturn(List.of());
+
+		mockMvc.perform(get("/api/movies/popular"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	@DisplayName("순위에 있지만 DB 에 없는 영화는 건너뛴다")
+	void popularMoviesSkipUnknownMovies() throws Exception {
+		saveMovie(INCEPTION, "인셉션");
+
+		given(moviePopularityService.findTop(10)).willReturn(List.of(
+				new MoviePopularityService.PopularEntry(999999L, 500),
+				new MoviePopularityService.PopularEntry(INCEPTION, 45)));
+
+		mockMvc.perform(get("/api/movies/popular"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].rank").value(1))
+				.andExpect(jsonPath("$[0].title").value("인셉션"));
+	}
+
+	@Test
+	@DisplayName("limit 이 허용 범위를 벗어나면 400 을 반환한다")
+	void popularMoviesRejectsInvalidLimit() throws Exception {
+		mockMvc.perform(get("/api/movies/popular").param("limit", "0"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("C001"));
+
+		mockMvc.perform(get("/api/movies/popular").param("limit", "51"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("C001"));
+	}
+
+	@Test
+	@DisplayName("영화 상세를 조회하면 조회수가 집계된다")
+	void detailRequestIncreasesViewCount() throws Exception {
+		saveMovie(INCEPTION, "인셉션");
+
+		mockMvc.perform(get("/api/movies/{tmdbId}", INCEPTION))
+				.andExpect(status().isOk());
+
+		then(moviePopularityService).should().increaseViewCount(INCEPTION);
+	}
+
+	@Test
+	@DisplayName("존재하지 않는 영화 조회는 조회수로 집계하지 않는다")
+	void failedDetailRequestDoesNotCount() throws Exception {
+		willThrow(new BusinessException(ErrorCode.MOVIE_NOT_FOUND))
+				.given(tmdbClient).findMovieDetail(999999L);
+
+		mockMvc.perform(get("/api/movies/{tmdbId}", 999999L))
+				.andExpect(status().isNotFound());
+
+		then(moviePopularityService).should(org.mockito.Mockito.never()).increaseViewCount(999999L);
 	}
 
 	@Test

@@ -15,6 +15,10 @@ spring:
     init:
       mode: never
 
+  # 테스트는 Redis 없이 메모리 캐시를 쓴다. RedisCacheConfig 는 이 값 때문에 비활성화된다.
+  cache:
+    type: simple
+
 tmdb:
   base-url: https://api.themoviedb.org/3
   access-token: test-token-not-used

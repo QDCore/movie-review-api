@@ -26,6 +26,10 @@ spring:
     redis:
       host: localhost
       port: 6379
+      # 타임아웃을 두지 않으면 Redis 장애 시 명령 하나가 기본 60초까지 스레드를 붙잡는다.
+      # 캐시는 없어도 되는 것이므로 짧게 끊고 원본(DB)으로 넘어간다.
+      connect-timeout: 1s
+      timeout: 1s
 
 server:
   port: 8080

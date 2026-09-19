@@ -1,11 +1,17 @@
 package com.qdcore.moviereview.movie.service;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.qdcore.moviereview.global.config.CacheConfig;
 import com.qdcore.moviereview.global.dto.PageResponse;
 import com.qdcore.moviereview.global.exception.BusinessException;
 import com.qdcore.moviereview.global.exception.ErrorCode;
@@ -17,6 +23,8 @@ import com.qdcore.moviereview.movie.config.TmdbProperties;
 import com.qdcore.moviereview.movie.domain.Movie;
 import com.qdcore.moviereview.movie.dto.MovieDetailResponse;
 import com.qdcore.moviereview.movie.dto.MovieSummaryResponse;
+import com.qdcore.moviereview.movie.dto.PopularMovieResponse;
+import com.qdcore.moviereview.movie.service.MoviePopularityService.PopularEntry;
 import com.qdcore.moviereview.movie.repository.MovieRepository;
 import com.qdcore.moviereview.review.repository.ReviewRepository;
 
@@ -36,11 +44,13 @@ public class MovieService {
 	private final TmdbProperties tmdbProperties;
 	private final MovieRepository movieRepository;
 	private final ReviewRepository reviewRepository;
+	private final MoviePopularityService moviePopularityService;
 
 	/**
 	 * 영화 검색. 결과를 DB 에 저장하지는 않는다.
 	 * 우리 API 는 page 를 0부터 세고, TMDB 는 1부터 세므로 여기서 변환한다.
 	 */
+	@Cacheable(cacheNames = CacheConfig.MOVIE_SEARCH, key = "#query + ':' + #page")
 	public PageResponse<MovieSummaryResponse> search(String query, int page) {
 		TmdbSearchResponse response = tmdbClient.searchMovies(query, page + 1);
 
@@ -53,7 +63,39 @@ public class MovieService {
 				response.totalResults(), response.totalPages());
 	}
 
+	/**
+	 * 조회수 상위 영화 목록.
+	 * 순위는 Redis 에서, 영화 정보는 DB 에서 가져와 합친다.
+	 */
+	public List<PopularMovieResponse> findPopular(int limit) {
+		List<PopularEntry> ranking = moviePopularityService.findTop(limit);
+
+		if (ranking.isEmpty()) {
+			return List.of();
+		}
+
+		Map<Long, Movie> movies = movieRepository
+				.findByTmdbIdIn(ranking.stream().map(PopularEntry::tmdbId).toList())
+				.stream()
+				.collect(Collectors.toMap(Movie::getTmdbId, Function.identity()));
+
+		List<PopularMovieResponse> result = new ArrayList<>();
+		int rank = 1;
+
+		for (PopularEntry entry : ranking) {
+			Movie movie = movies.get(entry.tmdbId());
+			if (movie == null) {
+				continue;
+			}
+			result.add(PopularMovieResponse.of(
+					rank++, movie, tmdbProperties.toPosterUrl(movie.getPosterPath()), entry.viewCount()));
+		}
+
+		return result;
+	}
+
 	@Transactional
+	@Cacheable(cacheNames = CacheConfig.MOVIE_DETAIL, key = "#tmdbId")
 	public MovieDetailResponse findDetail(long tmdbId) {
 		Movie movie = getOrFetch(tmdbId);
 

@@ -14,6 +14,7 @@ import com.qdcore.moviereview.member.domain.Member;
 import com.qdcore.moviereview.member.repository.MemberRepository;
 import com.qdcore.moviereview.movie.domain.Movie;
 import com.qdcore.moviereview.movie.repository.MovieRepository;
+import com.qdcore.moviereview.movie.service.MovieCacheEvictor;
 import com.qdcore.moviereview.movie.service.MovieService;
 import com.qdcore.moviereview.review.domain.Review;
 import com.qdcore.moviereview.review.dto.ReviewCreateRequest;
@@ -32,6 +33,7 @@ public class ReviewService {
 	private final MovieRepository movieRepository;
 	private final MemberRepository memberRepository;
 	private final MovieService movieService;
+	private final MovieCacheEvictor movieCacheEvictor;
 
 	/** tmdbId 로 리뷰를 작성한다. 우리 DB 에 없는 영화면 TMDB 에서 받아와 저장한 뒤 진행한다. */
 	@Transactional
@@ -46,8 +48,11 @@ public class ReviewService {
 				.orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
 		Review review = Review.create(movie, member, request.rating(), request.content());
+		ReviewResponse response = ReviewResponse.from(reviewRepository.save(review));
 
-		return ReviewResponse.from(reviewRepository.save(review));
+		movieCacheEvictor.evictDetail(movie.getTmdbId());
+
+		return response;
 	}
 
 	/**
@@ -75,14 +80,19 @@ public class ReviewService {
 		// 응답 DTO 를 만들기 전에 강제로 반영해야 갱신된 updatedAt 을 담을 수 있다.
 		reviewRepository.flush();
 
+		movieCacheEvictor.evictDetail(review.getMovie().getTmdbId());
+
 		return ReviewResponse.from(review);
 	}
 
 	@Transactional
 	public void delete(Long reviewId, Long memberId) {
 		Review review = findOwnedReview(reviewId, memberId);
+		long tmdbId = review.getMovie().getTmdbId();
 
 		reviewRepository.delete(review);
+
+		movieCacheEvictor.evictDetail(tmdbId);
 	}
 
 	private Review findOwnedReview(Long reviewId, Long memberId) {

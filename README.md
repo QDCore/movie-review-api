@@ -13,7 +13,7 @@
 | 프레임워크 | Spring Boot 3.5.16 |
 | DB 접근 | Spring Data JPA (Hibernate) |
 | DB | MySQL (로컬 개발 초기: H2) |
-| 캐시 | Redis |
+| 캐시 | Redis (Lettuce) |
 | 인증 | Spring Security + JWT |
 | 외부 API | TMDB (The Movie Database) |
 | 빌드 | Gradle 8.14.3 |
@@ -35,6 +35,16 @@ setx TMDB_ACCESS_TOKEN "발급받은_토큰"
 ```
 환경변수 TMDB_ACCESS_TOKEN 이 설정되지 않았습니다.
 ```
+
+### 사전 준비 — Redis
+
+캐시와 조회수 랭킹에 Redis를 쓴다. Docker로 띄운다.
+
+```bash
+docker run -d --name movie-review-redis -p 6379:6379 redis:7-alpine
+```
+
+**Redis 없이도 앱은 동작한다.** 캐시 조회·저장이 실패하면 경고 로그만 남기고 DB에서 직접 가져온다.
 
 ### 실행
 
@@ -72,9 +82,11 @@ setx TMDB_ACCESS_TOKEN "발급받은_토큰"
 | `ReviewApiTest` | 통합 (`MockMvc`) | 리뷰 CRUD, 본인 확인(403), 중복(409), 페이징·정렬 |
 | `CommonApiTest` | 통합 (`MockMvc`) | 공통 오류 응답 형식, 400/404/405 처리 |
 | `TmdbClientTest` | 단위 (`MockRestServiceServer`) | 요청 URL 조립, 스네이크→카멜 매핑, 외부 오류의 ErrorCode 번역 |
-| `MovieApiTest` | 통합 (`MockMvc` + mock 클라이언트) | 검색·상세, 결측값 처리, get-or-create, 파라미터 검증 |
+| `MovieApiTest` | 통합 (`MockMvc` + mock 클라이언트) | 검색·상세, 결측값 처리, get-or-create, 인기 목록, 파라미터 검증 |
+| `MovieCacheTest` | 통합 (`MockMvc`) | 캐시 적중, 캐시 키 분리, 리뷰 작성·수정·삭제 시 무효화 |
+| `MoviePopularityServiceTest` | 단위 (Mockito) | Sorted Set 점수 증가·순위 조회, Redis 장애 시 무해한 실패 |
 
-현재 **81개 테스트 / 라인 커버리지 93%, 분기 커버리지 94%** (DTO·설정 클래스 제외).
+현재 **100개 테스트 / 라인 커버리지 94%, 분기 커버리지 91%** (DTO·설정 클래스 제외).
 
 > 통합 테스트는 `@MockitoBean` 으로 `TmdbClient` 를 가짜로 바꿔 **실제 TMDB 를 호출하지 않는다.**
 > 네트워크 상태에 따라 테스트가 흔들리지 않고, API 호출 한도도 소모하지 않는다.
@@ -110,6 +122,7 @@ com.qdcore.moviereview
 | 내 정보 | GET | `/api/auth/me` | ✅ | ✅ |
 | 영화 검색 | GET | `/api/movies?query=&page=` | ❌ | ✅ |
 | 영화 상세 | GET | `/api/movies/{tmdbId}` | ❌ | ✅ |
+| 인기 영화 | GET | `/api/movies/popular?limit=` | ❌ | ✅ |
 | 리뷰 작성 | POST | `/api/movies/{tmdbId}/reviews` | ✅ | ✅ |
 | 리뷰 목록 | GET | `/api/movies/{tmdbId}/reviews` | ❌ | ✅ |
 | 리뷰 수정 | PUT | `/api/reviews/{reviewId}` | ✅ 본인 | ✅ |
@@ -151,11 +164,39 @@ com.qdcore.moviereview
 | `A002` / `A003` | 401 | 토큰 무효 / 만료 |
 | `A004` | 401 | 인증 필요 |
 
+## 캐시 설계
+
+| 캐시 | 키 | TTL | 무효화 시점 |
+|------|----|-----|------------|
+| `movieSearch` | `{검색어}:{페이지}` | 1시간 | TTL 만료 |
+| `movieDetail` | `{tmdbId}` | 10분 | 해당 영화의 리뷰 작성·수정·삭제 시 |
+
+- 값은 **JSON으로 직렬화**한다(`redis-cli` 로 눈으로 확인 가능).
+  기본값인 JDK 직렬화는 `record` 에 `Serializable` 을 요구하고 사람이 읽을 수 없다.
+- 캐시별로 **역직렬화 타입을 고정**한다. JSON 안에 클래스명을 심는 방식(다형성 타이핑)은
+  `record` 가 `final` 이라 동작하지 않고, 역직렬화 취약점의 원인이 되기도 한다.
+- `CacheErrorHandler` 로 **캐시 장애를 삼킨다.** Redis 가 죽어도 요청은 DB 에서 처리된다.
+- `spring.data.redis.timeout: 1s` — 타임아웃이 없으면 Redis 장애 시 명령 하나가
+  기본 60초까지 톰캣 스레드를 붙잡는다.
+
+### 조회수 랭킹
+
+`movie:popular` 키에 **Redis Sorted Set** 으로 관리한다.
+
+```
+ZINCRBY movie:popular 1 27205        # 조회 시 점수 +1        O(log N)
+ZREVRANGE movie:popular 0 9 WITHSCORES  # 상위 10개 조회      O(log N + 10)
+```
+
+RDB 로 하면 조회할 때마다 `UPDATE ... SET view_count = view_count + 1` 이 발생해
+인기 영화일수록 같은 행에 쓰기가 몰린다. Sorted Set 은 항상 정렬된 상태를 유지하므로
+조회 시 정렬 비용이 없다.
+
 ## 진행 상황
 
 - [x] 1. 기획 · 설계
 - [x] 2. 프로젝트 생성 (Gradle · 의존성 · 기본 구조)
 - [x] 3. 회원 / 인증 (JWT) → 리뷰 CRUD
 - [x] 4-1. TMDB 연동 + 검색 · 페이징
-- [ ] 4-2. Redis 캐싱 + 인기 영화
+- [x] 4-2. Redis 캐싱 + 인기 영화
 - [ ] 5. Docker Compose → CI → 배포

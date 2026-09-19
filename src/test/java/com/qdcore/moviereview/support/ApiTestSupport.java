@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -21,6 +22,7 @@ import com.qdcore.moviereview.member.repository.MemberRepository;
 import com.qdcore.moviereview.movie.client.TmdbClient;
 import com.qdcore.moviereview.movie.domain.Movie;
 import com.qdcore.moviereview.movie.repository.MovieRepository;
+import com.qdcore.moviereview.movie.service.MoviePopularityService;
 import com.qdcore.moviereview.review.repository.ReviewRepository;
 
 /**
@@ -58,11 +60,24 @@ public abstract class ApiTestSupport {
 	@MockitoBean
 	protected TmdbClient tmdbClient;
 
+	/** 조회수 집계는 Redis 에 의존하므로 테스트에서는 가짜로 바꾼다. */
+	@MockitoBean
+	protected MoviePopularityService moviePopularityService;
+
+	@Autowired
+	protected CacheManager cacheManager;
+
 	@BeforeEach
 	void cleanDatabase() {
 		reviewRepository.deleteAll();
 		memberRepository.deleteAll();
 		movieRepository.deleteAll();
+		clearCaches();
+	}
+
+	protected void clearCaches() {
+		cacheManager.getCacheNames()
+				.forEach(name -> cacheManager.getCache(name).clear());
 	}
 
 	protected Member saveMember(String email, String nickname) {
