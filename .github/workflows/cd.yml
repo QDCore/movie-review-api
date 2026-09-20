@@ -122,8 +122,11 @@ jobs:
 
             docker logout ghcr.io
 
-            # 예전 이미지가 쌓이면 8GB 디스크가 금방 찬다.
-            docker image prune -af --filter "until=72h"
+            # 교체가 끝난 뒤 사용하지 않는 이미지를 정리한다.
+            # until 필터를 걸면 같은 날 만든 예전 이미지가 남아 디스크를 채운다.
+            # 실행 중인 컨테이너가 쓰는 이미지는 -a 로도 삭제되지 않는다.
+            docker image prune -af
+            docker builder prune -af
         env:
           IMAGE_REF: ${{ needs.build-and-push.outputs.image }}
           GHCR_USER: ${{ github.actor }}

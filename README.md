@@ -21,6 +21,7 @@ curl http://54.180.109.123/api/movies/popular
 | 구성 | 사양 |
 |------|------|
 | 인스턴스 | t3.micro (2 vCPU / 1GB RAM) + 스왑 2GB |
+| 디스크 | 16GB gp3 — 배포 중 새 이미지와 기존 이미지가 잠시 공존하므로 8GB 로는 부족하다 |
 | 컨테이너 | app(512MB) · mysql(400MB) · redis(96MB) |
 | 이미지 저장소 | GitHub Container Registry (GHCR) |
 

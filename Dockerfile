@@ -25,8 +25,9 @@ WORKDIR /app
 # root 로 실행하지 않는다. 컨테이너가 뚫려도 권한이 제한된다.
 RUN addgroup -S spring && adduser -S spring -G spring
 
-COPY --from=builder /build/build/libs/*.jar app.jar
-RUN chown spring:spring app.jar
+# COPY 후에 RUN chown 을 하면 72MB jar 가 레이어에 한 벌 더 복제된다.
+# --chown 옵션으로 복사와 동시에 소유자를 지정해 중복을 없앤다.
+COPY --from=builder --chown=spring:spring /build/build/libs/*.jar app.jar
 
 USER spring
 
