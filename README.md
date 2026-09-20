@@ -7,6 +7,23 @@
 
 > 신입 백엔드 포트폴리오 프로젝트. 기획 문서는 [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) 참고.
 
+## 배포 주소
+
+AWS EC2(서울 리전)에서 Docker Compose 로 운영 중이다. `main` 에 push 하면 자동 배포된다.
+
+```bash
+curl http://54.180.109.123/api/health
+curl "http://54.180.109.123/api/movies?query=inception"
+curl http://54.180.109.123/api/movies/27205
+curl http://54.180.109.123/api/movies/popular
+```
+
+| 구성 | 사양 |
+|------|------|
+| 인스턴스 | t3.micro (2 vCPU / 1GB RAM) + 스왑 2GB |
+| 컨테이너 | app(512MB) · mysql(400MB) · redis(96MB) |
+| 이미지 저장소 | GitHub Container Registry (GHCR) |
+
 ## 기술 스택
 
 | 영역 | 기술 |
@@ -284,4 +301,4 @@ RDB 로 하면 조회할 때마다 `UPDATE ... SET view_count = view_count + 1` 
 - [x] 5-3. Docker Compose (app + mysql + redis)
 - [x] 5-4. GitHub Actions CI
 - [x] 5-5. 배포 파이프라인 작성 (CD 워크플로 · EC2 가이드)
-- [ ] 5-6. 실제 EC2 인스턴스에 배포
+- [x] 5-6. 실제 EC2 인스턴스에 배포
