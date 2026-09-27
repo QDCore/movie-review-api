@@ -165,7 +165,8 @@ flowchart LR
 
     subgraph CI["CI (ci.yml)"]
         direction TB
-        T["테스트 100개<br/>+ JaCoCo"] --> B["Docker 이미지<br/>빌드 검증"]
+        T["테스트 100개<br/>+ JaCoCo"] --> M["마이그레이션 검증<br/>실제 MySQL 8"]
+        T --> B["Docker 이미지<br/>빌드 검증"]
     end
 
     CI -->|"성공한 커밋만"| CD
@@ -213,6 +214,7 @@ flowchart LR
 | [8](#8-로컬은-통과했는데-ci-가-실패) | 로컬 통과, CI 실패 | 실행 권한 누락 |
 | [9](#9-도커-이미지에-같은-파일이-두-번) | 이미지에 같은 파일이 두 번 | 560MB → **423MB** |
 | [10](#10-배포-중-디스크-98) | 배포 중 디스크 98% | 이미지 정리 정책 수정 |
+| [11](#11-이미-운영-중인-db-에-flyway-도입) | 운영 중인 DB 에 Flyway 도입 | baseline 으로 무중단 전환 |
 
 ### 1. 리뷰 목록 조회의 N+1
 
@@ -502,6 +504,36 @@ docker image prune -af                        # 수정: 실행 중인 이미지�
 
 여기에 EBS 볼륨을 8GB → 16GB 로 확장했다(월 약 $0.7 추가).
 `growpart` 로 파티션을, `resize2fs` 로 파일시스템을 온라인 확장해 **무중단**으로 처리했다.
+
+### 11. 이미 운영 중인 DB 에 Flyway 도입
+
+`ddl-auto: update` 를 Flyway 로 바꾸려는데, 운영 DB 에는 이미 Hibernate 가 만든 테이블과
+데이터가 있었다. Flyway 는 **이력 테이블이 없는 비어 있지 않은 스키마**를 만나면 실행을 거부한다.
+
+`V1__init.sql` 은 운영 DB 의 실제 스키마(`SHOW CREATE TABLE`)를 떠서 작성하고,
+현재 상태를 V1 로 간주하게 해 **데이터를 그대로 둔 채** 전환했다.
+
+```yaml
+flyway:
+  baseline-on-migrate: true
+  baseline-version: 1     # V1__init.sql 을 건너뛰고 V2 부터 적용
+```
+
+이때 `role` 컬럼이 `varchar` 가 아니라 **MySQL `ENUM`** 이라는 것도 알게 됐다.
+Hibernate 는 `@Enumerated(STRING)` 을 MySQL 에서 `enum('ADMIN','USER')` 로 만든다.
+마이그레이션을 `varchar(20)` 으로 썼다면 `ddl-auto: validate` 에서 기동이 실패했을 것이다.
+
+**확인** — 배포 로그.
+
+```
+Schema history table `moviereview`.`flyway_schema_history` does not exist yet
+Creating Schema History table with baseline ...
+Successfully baselined schema with version: 1
+Schema `moviereview` is up to date. No migration necessary.
+Started MovieReviewApiApplication in 15.211 seconds
+```
+
+기존 데이터(회원 1 · 영화 2 · 리뷰 1)는 그대로 유지됐다.
 
 ---
 
