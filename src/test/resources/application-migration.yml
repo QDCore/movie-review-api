@@ -1,0 +1,23 @@
+# Flyway 마이그레이션 검증 전용 프로파일.
+# H2 가 아닌 실제 MySQL 에 V1__init.sql 을 적용한 뒤,
+# Hibernate validate 로 엔티티 매핑과 스키마가 일치하는지 확인한다.
+# CI 의 MySQL 서비스 컨테이너와 함께 실행된다.
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:moviereview_migration}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:testpass}
+
+  flyway:
+    enabled: true
+    # 빈 DB 에서 V1 부터 실제로 적용되는지 확인해야 하므로 baseline 을 쓰지 않는다.
+    baseline-on-migrate: false
+
+  jpa:
+    hibernate:
+      # Flyway 가 만든 스키마와 엔티티가 어긋나면 컨텍스트 기동이 실패한다.
+      ddl-auto: validate
+
+  cache:
+    type: simple

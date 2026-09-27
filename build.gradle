@@ -34,6 +34,11 @@ dependencies {
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	runtimeOnly 'com.h2database:h2'
 
+	// --- 스키마 마이그레이션 ---
+	// flyway-mysql 은 MySQL 8 지원 모듈. Flyway 9 부터 DB 별 지원이 분리되어 별도로 필요하다.
+	implementation 'org.flywaydb:flyway-core'
+	runtimeOnly 'org.flywaydb:flyway-mysql'
+
 	// --- 캐시(Redis) ---
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
@@ -54,8 +59,26 @@ dependencies {
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	// 마이그레이션 검증은 실제 MySQL 이 필요하므로 일반 테스트에서 제외한다.
+	// 덕분에 ./gradlew test 는 Docker 없이 돌아간다.
+	useJUnitPlatform {
+		excludeTags 'migration'
+	}
 	finalizedBy tasks.named('jacocoTestReport')
+}
+
+// 실제 MySQL 에 마이그레이션을 적용해 엔티티 매핑과 일치하는지 검증한다.
+// CI 에서 MySQL 서비스 컨테이너와 함께 실행된다.
+tasks.register('migrationTest', Test) {
+	group = 'verification'
+	description = 'Flyway 마이그레이션을 실제 MySQL 에 적용해 검증한다 (MySQL 필요)'
+
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+
+	useJUnitPlatform {
+		includeTags 'migration'
+	}
 }
 
 jacoco {

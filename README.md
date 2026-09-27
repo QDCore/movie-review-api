@@ -188,6 +188,7 @@ flowchart LR
 | 언어 / 프레임워크 | Java 21, Spring Boot 3.5.16 | |
 | 영속성 | Spring Data JPA (Hibernate 6.6) | |
 | DB | MySQL 8.0 (로컬 개발은 H2) | |
+| 스키마 관리 | Flyway | `ddl-auto` 대신 버전이 붙은 SQL 로 관리 |
 | 캐시 · 랭킹 | Redis 7 (Lettuce) | 캐시와 Sorted Set 랭킹 |
 | 인증 | Spring Security 6 + JWT (jjwt 0.12) | 무상태 인증 |
 | 외부 API | TMDB + `RestClient` | Spring 6.1의 동기식 HTTP 클라이언트 |
@@ -598,6 +599,14 @@ curl -X POST http://54.180.109.123/api/members/signup \
 | `MovieReviewApiApplicationTests` | 컨텍스트 | 1 | 스프링 컨텍스트 기동 |
 | | | **100** | 라인 94% · 분기 91% (DTO·설정 클래스 제외) |
 
+여기에 **실제 MySQL 이 필요한 마이그레이션 검증**이 별도로 있다. 태그로 분리해 두어
+평소 `./gradlew test` 는 Docker 없이 돌고, CI 에서만 MySQL 컨테이너와 함께 실행된다.
+
+```bash
+./gradlew test            # 일반 테스트 100개 (MySQL 불필요)
+./gradlew migrationTest   # Flyway 마이그레이션 검증 (MySQL 필요)
+```
+
 ### 테스트가 외부에 의존하지 않게 만든 방법
 
 - `@MockitoBean` 으로 `TmdbClient` 를 대체해 **실제 TMDB 를 호출하지 않는다.**
@@ -718,12 +727,51 @@ depends_on:
 `ENTRYPOINT` 에 `exec` 를 붙여 자바가 PID 1 을 갖게 했다. 그래야 `docker stop` 의 종료 신호가
 자바에 직접 전달되어 `server.shutdown: graceful` 이 실제로 동작한다.
 
+### 스키마 관리 (Flyway)
+
+`ddl-auto: update` 는 편하지만 **어떤 SQL 이 실행될지 배포 전에 확인할 수 없고**,
+컬럼 삭제·이름 변경을 처리하지 못하며, 여러 서버가 동시에 뜨면 충돌한다.
+
+스키마는 `src/main/resources/db/migration` 의 버전 붙은 SQL 로 관리한다.
+
+| 환경 | 스키마 생성 | Hibernate |
+|------|------------|-----------|
+| `dev` · 테스트 (H2) | `create-drop` | 자동 생성 |
+| `prod` (MySQL) | **Flyway** | **`validate`** |
+| CI | 실제 MySQL 8 에 Flyway 적용 | `validate` |
+
+운영에서 `ddl-auto: validate` 를 쓰므로, 엔티티에 필드를 추가하고 마이그레이션을 빠뜨리면
+**앱이 시작되지 않는다.** 잘못된 스키마로 서비스가 뜨는 일을 구조적으로 막는다.
+
+H2 는 MySQL 전용 문법(`ENUM`, `ENGINE=InnoDB`)을 실행할 수 없어 개발·테스트에서는 Flyway 를 쓰지 않는다.
+대신 CI 에서 **진짜 MySQL 8 컨테이너**에 마이그레이션을 적용하고 엔티티와 대조한다.
+로컬 테스트는 Docker 없이 빠르게 돌면서도 마이그레이션 정확성은 보장된다.
+
+#### 이미 운영 중인 DB 에 도입하기
+
+운영 DB 에는 Hibernate 가 만든 테이블이 이미 있었다. 비어 있지 않은 스키마에 이력 테이블이 없으면
+Flyway 는 실행을 거부한다.
+
+```yaml
+flyway:
+  baseline-on-migrate: true
+  baseline-version: 1     # 현재 상태를 V1 로 간주 → V1__init.sql 을 건너뛰고 V2 부터 적용
+```
+
+`V1__init.sql` 은 **운영 DB 의 실제 스키마를 그대로 떠서** 작성했다.
+새 환경에서는 V1 이 처음부터 실행되고, 기존 운영 DB 에서는 baseline 으로 건너뛴다.
+Hibernate 가 자동 생성하던 난수 제약 이름(`UKmbmcqelty0fbrvxp1q58dn57t`)은
+읽을 수 있는 이름(`uk_member_email`)으로 바꿨다. 오류 로그에서 원인을 바로 알 수 있다.
+
 ### CI / CD
 
 **CI** (`.github/workflows/ci.yml`) — `main` push 와 PR 에서 실행
 
-1. 빌드 및 테스트 (JDK 21, 테스트 100개 + JaCoCo, 결과를 PR 화면에 표로 표시)
-2. Docker 이미지 빌드 검증 (테스트 통과 시에만, 푸시하지 않음)
+1. **빌드 및 테스트** — JDK 21, 테스트 100개 + JaCoCo, 결과를 PR 화면에 표로 표시
+2. **마이그레이션 검증** — MySQL 8 서비스 컨테이너에 Flyway 를 적용하고 엔티티 매핑과 대조
+3. **Docker 이미지 빌드 검증** — 만들어 보기만 하고 푸시하지 않음
+
+2·3 은 테스트 통과 시에만 실행된다.
 
 **CD** (`.github/workflows/cd.yml`) — **CI 가 성공으로 끝난 커밋만** 배포 (`workflow_run` 트리거)
 
@@ -795,7 +843,7 @@ com.qdcore.moviereview
 - [x] 3.5 테스트 코드 (단위 · 슬라이스 · 통합) + JaCoCo
 - [x] 4. TMDB 연동 + Redis 캐싱 + 검색 · 페이징 + 인기 영화
 - [x] 5. MySQL 전환 · Docker · Compose · GitHub Actions · AWS EC2 배포
-- [ ] Flyway 스키마 마이그레이션 (`ddl-auto: update` 대체)
+- [x] Flyway 스키마 마이그레이션 (`ddl-auto: update` 대체)
 - [ ] 도메인 + HTTPS (Nginx + Let's Encrypt)
 
 기획 문서는 [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md), 배포 절차는 [docs/DEPLOY.md](docs/DEPLOY.md) 참고.

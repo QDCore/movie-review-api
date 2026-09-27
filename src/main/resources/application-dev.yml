@@ -11,6 +11,11 @@ spring:
       enabled: true
       path: /h2-console
 
+  # 개발용 H2 는 MySQL 전용 문법(ENUM, ENGINE=InnoDB)을 실행할 수 없으므로 Flyway 를 쓰지 않는다.
+  # 마이그레이션 정확성은 CI 에서 실제 MySQL 8 로 검증한다.
+  flyway:
+    enabled: false
+
   jpa:
     hibernate:
       ddl-auto: create-drop

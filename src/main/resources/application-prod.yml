@@ -9,10 +9,20 @@ spring:
       maximum-pool-size: 10
       connection-timeout: 3000
 
+  # 스키마는 Flyway 가 db/migration 의 SQL 로 관리한다.
+  flyway:
+    enabled: true
+    # 운영 DB 에는 이미 Hibernate 가 만든 테이블이 있다.
+    # 비어 있지 않은 스키마에 이력 테이블이 없으면 Flyway 는 실행을 거부하므로,
+    # 현재 상태를 V1 로 간주하게 해서 V1__init.sql 을 건너뛰고 V2 부터 적용한다.
+    baseline-on-migrate: true
+    baseline-version: 1
+
   jpa:
     hibernate:
-      # 운영에서는 create-drop 을 쓰면 재배포 때마다 데이터가 전부 사라진다.
-      ddl-auto: update
+      # 스키마 생성은 Flyway 담당. Hibernate 는 엔티티와 실제 스키마가 맞는지 검증만 한다.
+      # 불일치하면 앱이 시작되지 않으므로 잘못된 배포가 서비스되지 않는다.
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: false
